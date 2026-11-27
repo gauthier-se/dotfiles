@@ -10,19 +10,23 @@
 # Mac) and `lifeos` (one long-lived container). Neither sees the other's
 # containers, and there is no docker group to make either of them root.
 let
-  # The Mac. No account has a password, so this list is the only way in.
+  # The Mac. No account has a password, so these keys are the only way in.
   authorizedKeys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILuL65N5OYZw+yJcghWu7aIsocUjcNuYbedgDsUZu3eI gauthier"
   ];
 
+  # The phone (Termius), to launch tasks away from the Mac. `agents` only: it
+  # reaches the task secrets, never root or the admin account.
+  phoneKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFj2+d3Gu3X+coxzkM/x693A3liH3F+8DZCza+78WJhr termius";
+
   # linger keeps the user's systemd instance, and with it the containers, alive
   # when no session is open: rootless Podman stops them otherwise.
-  containerUser = description: {
+  containerUser = description: extraKeys: {
     isNormalUser = true;
     inherit description;
     linger = true;
     autoSubUidGidRange = true;
-    openssh.authorizedKeys.keys = authorizedKeys;
+    openssh.authorizedKeys.keys = authorizedKeys ++ extraKeys;
   };
 
   # The launcher, `factory <owner/repo> <issue>`, run by `agents` from a herdr
@@ -99,8 +103,8 @@ in
     shell = pkgs.zsh;
     openssh.authorizedKeys.keys = authorizedKeys;
   };
-  users.users.agents = containerUser "Coding agents, one dev container per task";
-  users.users.lifeos = containerUser "LifeOS, one long-lived container";
+  users.users.agents = containerUser "Coding agents, one dev container per task" [ phoneKey ];
+  users.users.lifeos = containerUser "LifeOS, one long-lived container" [ ];
 
   programs.zsh.enable = true;
 
