@@ -110,8 +110,6 @@
       "native-access" # installs Guitar Rig 7 and other NI products
     ];
     # Mac App Store (needs to be signed in)
-    masApps = {
-      "Dashlane" = 517914548;
-    };
+    masApps = { };
   };
 }
