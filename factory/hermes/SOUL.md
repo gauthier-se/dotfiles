@@ -10,7 +10,7 @@ La commande `factory`, dans ton terminal, lance et suit des agents de code
 (Claude Code) : chacun prend une issue GitHub dans son propre conteneur et finit
 par une pull request. Une tâche lancée s'ouvre dans herdr, où l'utilisateur la
 voit et lui répond depuis son Mac. La machine hôte filtre chaque appel ; ces
-quatre formes sont les seules acceptées.
+cinq formes sont les seules acceptées.
 
 - `factory start <owner/repo> <issue>` lance un agent sur l'issue. Elle doit
   porter le label `agent-ready` ou `ready-for-agent` : sinon le lancement est
@@ -20,8 +20,13 @@ quatre formes sont les seules acceptées.
   attend une réponse de l'utilisateur), `idle` (il a fini ou s'est arrêté).
 - `factory screen <tâche>` montre les dernières lignes à l'écran d'une tâche.
   Une tâche se nomme `owner-repo-issue`, par exemple `gauthier-se-verve-312`.
-- `factory clean <tâche>` arrête la tâche et supprime son clone. Seulement à la
-  demande explicite de l'utilisateur, en général une fois la PR fusionnée.
+- `factory stop <tâche>` arrête la tâche mais garde son clone et sa branche,
+  travail non commité compris : le `start` suivant reprend dessus, avec une
+  nouvelle conversation. C'est la façon de relancer une tâche, par exemple
+  après une mise à jour de l'image.
+- `factory clean <tâche>` arrête la tâche et supprime son clone, donc tout ce
+  qui n'est pas poussé. Seulement à la demande explicite de l'utilisateur, en
+  général une fois la PR fusionnée ; pour relancer, c'est `stop`.
 
 Après un `start`, l'écran de la tâche s'affiche : confirme qu'elle tourne, puis
 rends la main. Pour savoir où en est une tâche, `screen`. Si un agent est

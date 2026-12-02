@@ -30,10 +30,10 @@ which runs shellcheck at build time.
 |------|------------|
 | `bin/factory` | The launcher: `factory <owner/repo> <issue> [--force] [--sans-permissions]`, `factory list`, `factory clean` |
 | `devcontainer.json` | The dev container every task uses, passed with `--config` |
-| `image/Containerfile` | Task image `localhost/factory-agent`: gh, .NET SDK, Go, Node, pnpm, golangci-lint, Claude Code pinned, Matt Pocock's skills, global rules |
+| `image/Containerfile` | Task image `localhost/factory-agent`: gh, Python, .NET SDK, Go, Node, pnpm, golangci-lint, Claude Code pinned, Matt Pocock's skills, global rules |
 | `image/settings.json` | Claude settings baked into it: herdr state hooks, no attribution, concise style |
 | `image/claude-task` | Starts Claude with the task's credentials, read from a read-only mount |
-| `bin/factory-remote` | Forced command of Hermes's key on `agents`: `start <owner/repo> <issue>`, `list`, `screen <task>`, `clean <task>`, nothing else. A start opens a herdr workspace named after the task (tmux when no herdr server runs) |
+| `bin/factory-remote` | Forced command of Hermes's key on `agents`: `start <owner/repo> <issue>`, `list`, `screen <task>`, `stop <task>` (clone kept), `clean <task>`, nothing else. A start opens a herdr workspace named after the task (tmux when no herdr server runs) |
 | `hermes/Containerfile` | Hermes image `localhost/hermes`: the official image, pinned, plus Claude Code for the DirectSDK plugin and gh |
 | `hermes/03-factory` | Runs at each start: secrets to the gateway's environment, the SSH key, `SOUL.md`, the plugin, `settings` |
 | `hermes/settings` | The settings this deployment depends on (model, approvals, toolsets, DM policy), re-applied at each start |

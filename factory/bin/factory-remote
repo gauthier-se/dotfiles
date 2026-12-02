@@ -10,7 +10,10 @@
 #   start <owner/repo> <issue>   factory <owner/repo> <issue>, in herdr or tmux
 #   list                         the tasks, and where each one runs, with its state
 #   screen <task>                the last lines on that task's screen
-#   clean <task>                 close its workspace or session, then factory clean
+#   stop <task>                  close its workspace or session: the container
+#                                goes, the clone and its branch stay, and the
+#                                next start resumes on them
+#   clean <task>                 stop, then factory clean: the clone goes too
 
 die() { echo "factory-remote: $*" >&2; exit 1; }
 
@@ -98,14 +101,22 @@ case "${args[0]:-}" in
     task_arg
     screen
     ;;
-  clean)
+  stop | clean)
     task_arg
     ws=$(workspace_of "$task")
     [ -z "$ws" ] || herdr workspace close "$ws" >/dev/null
     tmux kill-session -t "=$session" 2>/dev/null || true
-    factory clean "$task"
+    if [ "${args[0]}" = clean ]; then
+      factory clean "$task"
+    else
+      # The launcher's exit trap removes the container; make sure it is gone.
+      ids=$(podman ps -aq --filter "label=devcontainer.local_folder=$HOME/factory/tasks/$task/repo")
+      # shellcheck disable=SC2086 # one id per word
+      [ -z "$ids" ] || podman rm -f $ids >/dev/null
+      echo "stopped $task: container removed, clone kept"
+    fi
     ;;
   *)
-    die "allowed: start <owner/repo> <issue> | list | screen <task> | clean <task>"
+    die "allowed: start <owner/repo> <issue> | list | screen <task> | stop <task> | clean <task>"
     ;;
 esac

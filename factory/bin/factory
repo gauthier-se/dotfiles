@@ -126,6 +126,8 @@ cmd_run() {
   fi
 
   export FACTORY_STATE="$state" FACTORY_SECRETS="$secrets"
+  # Silent while it works, and after an image rebuild it works a while.
+  echo "factory: starting the container (a minute or two after an image rebuild)"
   out=$(dc up "$repo" 2>/dev/null | tail -1)
   [ "$(jq -r .outcome <<<"$out" 2>/dev/null)" = "success" ] || die "container did not start: $out"
 

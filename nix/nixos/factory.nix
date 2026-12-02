@@ -49,7 +49,7 @@ let
   # workspace (tmux when no herdr server runs).
   factoryRemote = pkgs.writeShellApplication {
     name = "factory-remote";
-    runtimeInputs = with pkgs; [ coreutils gnused jq tmux herdr factoryLauncher ];
+    runtimeInputs = with pkgs; [ coreutils gnused jq podman tmux herdr factoryLauncher ];
     text = builtins.readFile ../../factory/bin/factory-remote;
   };
 in

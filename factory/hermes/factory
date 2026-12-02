@@ -7,6 +7,7 @@
 #   factory start <owner/repo> <issue>
 #   factory list
 #   factory screen <task>
+#   factory stop <task>
 #   factory clean <task>
 mkdir -p "$HOME/.ssh"
 exec ssh -i /run/factory/ssh-key -o BatchMode=yes -o IdentitiesOnly=yes \
