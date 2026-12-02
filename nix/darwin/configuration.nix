@@ -88,6 +88,7 @@
       "obsidian"
       "orbstack"
       "discord"
+      "telegram" # Hermes, on the agent factory, answers here
       "tailscale-app"
       "claude"
       "figma"

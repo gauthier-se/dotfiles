@@ -17,7 +17,7 @@ flowchart LR
     C -->|pull request| GH[(GitHub)]
     C -. state words .-> R[relay] -. report-agent .-> H
     T[Telegram] <-->|polling| HM[Hermes container<br/>Claude Pro via the CLI]
-    HM -->|SSH, agents@, forced command| FR[factory-remote] --> X[tmux session] --> F
+    HM -->|SSH, agents@, forced command| FR[factory-remote] --> X[herdr workspace] --> F
 ```
 
 NixOS ships this directory to `/etc/factory` (the VM never clones the
@@ -30,11 +30,11 @@ which runs shellcheck at build time.
 |------|------------|
 | `bin/factory` | The launcher: `factory <owner/repo> <issue> [--force] [--sans-permissions]`, `factory list`, `factory clean` |
 | `devcontainer.json` | The dev container every task uses, passed with `--config` |
-| `image/Containerfile` | Task image `localhost/factory-agent`: gh, .NET SDK, Claude Code pinned, Matt Pocock's skills, global rules |
+| `image/Containerfile` | Task image `localhost/factory-agent`: gh, .NET SDK, Go, Node, pnpm, golangci-lint, Claude Code pinned, Matt Pocock's skills, global rules |
 | `image/settings.json` | Claude settings baked into it: herdr state hooks, no attribution, concise style |
 | `image/claude-task` | Starts Claude with the task's credentials, read from a read-only mount |
-| `bin/factory-remote` | Forced command of Hermes's key on `agents`: `start <owner/repo> <issue>`, `list`, `screen <task>`, `clean <task>`, nothing else |
-| `hermes/Containerfile` | Hermes image `localhost/hermes`: the official image, pinned, plus Claude Code for the DirectSDK plugin |
+| `bin/factory-remote` | Forced command of Hermes's key on `agents`: `start <owner/repo> <issue>`, `list`, `screen <task>`, `clean <task>`, nothing else. A start opens a herdr workspace named after the task (tmux when no herdr server runs) |
+| `hermes/Containerfile` | Hermes image `localhost/hermes`: the official image, pinned, plus Claude Code for the DirectSDK plugin and gh |
 | `hermes/03-factory` | Runs at each start: secrets to the gateway's environment, the SSH key, `SOUL.md`, the plugin, `settings` |
 | `hermes/settings` | The settings this deployment depends on (model, approvals, toolsets, DM policy), re-applied at each start |
 | `hermes/SOUL.md` | Hermes's persona: French, the four `factory` calls, its limits |
@@ -54,9 +54,10 @@ which runs shellcheck at build time.
    opens the PR. The branch name and conventions are the repository's own.
 5. On exit the container goes, the clone stays until `factory clean`.
 
-From Hermes, `factory start` runs the same launcher in a detached tmux session
-named after the task, without herdr state reporting; `tmux attach -t <task>` on
-the factory picks it up.
+From Hermes, `factory start` opens a herdr workspace named after the task and
+types the same launcher into it: the Mac's herdr shows it, with the agent's
+state, as soon as it is attached to the factory. With no herdr server running,
+the task goes to a detached tmux session of the same name instead.
 
 ## Maintenance
 
@@ -76,4 +77,5 @@ ssh hermes@10.10.70.10 'podman build -t localhost/hermes:latest /etc/factory/her
 
 Secrets live on the VM only, never here: `~agents/.config/factory/secrets/`
 (the Claude token, `gh/<owner>__<repo>` PATs) and `~hermes/.config/hermes/secrets/`
-(`telegram-bot-token`, `telegram-user-id`, `claude-oauth-token`, `factory-ssh-key`).
+(`telegram-bot-token`, `telegram-user-id`, `claude-oauth-token`, `factory-ssh-key`, and
+`gh-token`, a fine-grained PAT with read access to issues and pull requests only).

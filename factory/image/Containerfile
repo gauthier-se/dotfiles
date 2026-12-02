@@ -43,6 +43,44 @@ RUN dotnet workload config --update-mode workload-set \
  && dotnet workload update --version "$DOTNET_WORKLOAD_VERSION" \
  && dotnet workload --version
 
+# Go, Node, pnpm and golangci-lint, for verve: what its Nix devshell provides,
+# since there is no Nix here. Versions from its go.mod, web/.nvmrc,
+# packageManager and CI; tarballs checked against their published SHA-256. Go
+# tools (task, sqlc, govulncheck) come from go.mod through `go tool`, and the
+# `task` wrapper below is the devshell's. GOTOOLCHAIN=local, as in the
+# devshell: never a toolchain downloaded behind the agent's back. Linked into
+# /usr/local/bin too, like dotnet: `devcontainer exec` rebuilds PATH from a
+# login shell.
+ARG GO_VERSION=1.27.4
+ARG GO_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+ARG NODE_VERSION=26.14.0
+ARG NODE_SHA256=9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1
+ARG PNPM_VERSION=12.9.0
+ARG GOLANGCI_LINT_VERSION=2.15.0
+ARG GOLANGCI_LINT_SHA256=9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea
+ENV GOTOOLCHAIN=local \
+    PATH=/usr/local/go/bin:/usr/local/node/bin:$PATH
+RUN curl -fsSL -o /tmp/go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" \
+ && echo "${GO_SHA256}  /tmp/go.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/go.tar.gz -C /usr/local \
+ && curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+ && echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - \
+ && mkdir -p /usr/local/node \
+ && tar -xJf /tmp/node.tar.xz -C /usr/local/node --strip-components=1 \
+ && npm install -g "pnpm@${PNPM_VERSION}" \
+ && curl -fsSL -o /tmp/golangci-lint.tar.gz \
+      "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64.tar.gz" \
+ && echo "${GOLANGCI_LINT_SHA256}  /tmp/golangci-lint.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/golangci-lint.tar.gz -C /usr/local/bin --strip-components=1 \
+      "golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64/golangci-lint" \
+ && rm /tmp/go.tar.gz /tmp/node.tar.xz /tmp/golangci-lint.tar.gz \
+ && for b in /usr/local/go/bin/go /usr/local/go/bin/gofmt /usr/local/node/bin/node \
+      /usr/local/node/bin/npm /usr/local/node/bin/npx /usr/local/node/bin/pnpm; do \
+      ln -s "$b" /usr/local/bin/; done \
+ && printf '%s\n' '#!/bin/sh' 'exec go tool task "$@"' > /usr/local/bin/task \
+ && chmod 0755 /usr/local/bin/task \
+ && go version && node --version && pnpm --version && golangci-lint --version
+
 # The wrapper reads the tokens from the read-only secrets mount at start, so
 # they never sit in the container's configuration or in `podman inspect`.
 COPY claude-task /usr/local/bin/claude-task

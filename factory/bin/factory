@@ -166,7 +166,7 @@ cmd_run() {
   # commit) has disable-model-invocation set: it only runs when called by name.
   # The repository's AGENTS.md or CLAUDE.md says the rest, including what to do
   # when the issue is not clear enough to implement.
-  prompt="/mattpocock-skills:implement $url ($repo_slug#$issue, « $title »). Suis l'AGENTS.md ou le CLAUDE.md du dépôt : nom de branche, commits, modèle de pull request. Une fois le travail commité, pousse la branche et ouvre la pull request avec gh, en rédigeant son corps avec la skill pr."
+  prompt="/mattpocock-skills:implement $url ($repo_slug#$issue, « $title »). Suis l'AGENTS.md ou le CLAUDE.md du dépôt : nom de branche, commits, modèle de pull request. Il n'y a ni Nix ni direnv dans ce conteneur : Go, Node, pnpm, golangci-lint, task et .NET y sont installés directement, lance les commandes du dépôt sans nix develop ni direnv exec. Une fois le travail commité, pousse la branche et ouvre la pull request avec gh, en rédigeant son corps avec la skill pr."
 
   if [ "$mode" = bypass ]; then
     dc exec "$repo" claude-task --dangerously-skip-permissions "$prompt"

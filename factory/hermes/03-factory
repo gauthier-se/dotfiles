@@ -16,6 +16,7 @@ put TELEGRAM_BOT_TOKEN telegram-bot-token
 put TELEGRAM_ALLOWED_USERS telegram-user-id
 put TELEGRAM_HOME_CHANNEL telegram-user-id
 put CLAUDE_CODE_OAUTH_TOKEN claude-oauth-token
+put GH_TOKEN gh-token
 
 mkdir -p /run/factory
 install -o hermes -g hermes -m 600 "$secrets/factory-ssh-key" /run/factory/ssh-key

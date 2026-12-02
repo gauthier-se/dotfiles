@@ -21,6 +21,13 @@ RUN curl -fsSL https://claude.ai/install.sh | HOME=/root bash -s "$CLAUDE_CODE_V
  && rm -rf /root/.local/bin/claude /root/.local/share/claude \
  && claude --version
 
+# gh, to read issues and pull requests with a read-only token: finding the
+# issue the user means, checking its triage label before a start.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gh \
+ && rm -rf /var/lib/apt/lists/* \
+ && gh --version
+
 COPY factory /usr/local/bin/factory
 COPY 03-factory /etc/cont-init.d/03-factory
 COPY SOUL.md settings /etc/factory-hermes/

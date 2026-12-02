@@ -21,6 +21,9 @@ approvals.mode manual
 # Only what it needs: the terminal (for `factory`), files, cron, memory.
 agent.disabled_toolsets ["browser","code_execution","computer_use","delegation","image_gen","video_gen","x_search","desktop_ui","kanban","tts"]
 terminal.cwd /opt/data/workspace
+# The terminal's commands see the read-only GitHub token and nothing else of
+# the gateway's environment (not the Claude or the Telegram token).
+terminal.env_passthrough ["GH_TOKEN"]
 # No skill pruning or rewriting behind the user's back.
 curator.enabled false
 skills.guard_agent_created true

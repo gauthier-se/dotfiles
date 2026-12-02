@@ -1,21 +1,40 @@
 # factory-remote: the forced command of Hermes's key on the `agents` account
 # (nix/nixos/factory.nix). Hermes reaches the coding agents through this and
-# nothing else: no shell, no --force, no --sans-permissions. A task it starts
-# runs detached in tmux, like one started from the phone, so `tmux attach -t
-# <session>` on the factory picks it up.
+# nothing else: no shell, no --force, no --sans-permissions.
 #
-#   start <owner/repo> <issue>   factory <owner/repo> <issue>, in a tmux session
-#   list                         factory list, and the tmux sessions
+# A task it starts opens in its own herdr workspace on the factory, named after
+# the task: the Mac's herdr shows it with the agent's state, no command to
+# type. When no herdr server runs (nobody attached since the last boot), the
+# task goes to a detached tmux session of the same name instead.
+#
+#   start <owner/repo> <issue>   factory <owner/repo> <issue>, in herdr or tmux
+#   list                         the tasks, and where each one runs, with its state
 #   screen <task>                the last lines on that task's screen
-#   clean <task>                 end its session, then factory clean <task>
+#   clean <task>                 close its workspace or session, then factory clean
 
 die() { echo "factory-remote: $*" >&2; exit 1; }
 
 # The command arrives as one string; it is split on blanks and never evaluated.
 read -r -a args <<<"${SSH_ORIGINAL_COMMAND:-}"
 
-# tmux would turn the dots of a repository name into underscores anyway.
+herdr_up() { herdr workspace list >/dev/null 2>&1; }
+
+# The herdr workspace labelled after a task, and the pane in it.
+workspace_of() {
+  herdr workspace list 2>/dev/null |
+    jq -r --arg l "$1" '.result.workspaces[] | select(.label == $l) | .workspace_id' | head -n1
+}
+pane_of() {
+  herdr pane list 2>/dev/null |
+    jq -r --arg w "$1" '[.result.panes[] | select(.workspace_id == $w)] | first | .pane_id // empty'
+}
+
+# tmux would turn the dots of a repository name into underscores anyway; a
+# pane target needs the trailing colon.
 session_of() { echo "${1//./_}"; }
+tmux_screen() {
+  tmux capture-pane -p -J -t "=$1:" -S -80 | sed '/^[[:space:]]*$/d' | tail -n 40
+}
 
 task_arg() {
   [ "${#args[@]}" -eq 2 ] || die "usage: ${args[0]} <task>"
@@ -25,8 +44,15 @@ task_arg() {
 }
 
 screen() {
-  # A pane target needs the trailing colon: "=name" alone is not a session.
-  tmux capture-pane -p -J -t "=$1:" -S -80 | sed '/^[[:space:]]*$/d' | tail -n 40
+  local ws
+  ws=$(workspace_of "$task")
+  if [ -n "$ws" ]; then
+    herdr pane read "$(pane_of "$ws")" --lines 40 --source recent | sed '/^[[:space:]]*$/d'
+  elif tmux has-session -t "=$session" 2>/dev/null; then
+    tmux_screen "$session"
+  else
+    die "$task is not running (factory list)"
+  fi
 }
 
 case "${args[0]:-}" in
@@ -35,35 +61,47 @@ case "${args[0]:-}" in
     slug=${args[1]} issue=${args[2]}
     [[ $slug =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "repository must be owner/repo"
     [[ $issue =~ ^[0-9]+$ ]] || die "issue must be a number"
-    session=$(session_of "${slug%/*}-${slug#*/}-$issue")
-    if tmux has-session -t "=$session" 2>/dev/null; then
-      die "$session is already running"
+    task="${slug%/*}-${slug#*/}-$issue"
+    session=$(session_of "$task")
+    if [ -n "$(workspace_of "$task")" ] || tmux has-session -t "=$session" 2>/dev/null; then
+      die "$task is already running"
     fi
     # The launcher's own checks (PAT, open issue, triage label) run first and
-    # end the session's command on refusal; the session stays to show why.
-    tmux new-session -d -s "$session" -x 200 -y 50 \
-      "$(command -v factory) $slug $issue; echo '[factory exited]'; read -r _"
+    # end its command on refusal; the workspace or session stays to show why.
+    if herdr_up; then
+      pane=$(herdr workspace create --label "$task" --no-focus | jq -r '.result.root_pane.pane_id')
+      [ -n "$pane" ] && [ "$pane" != null ] || die "herdr did not create a workspace"
+      # Typed into the pane's shell, which gives the launcher HERDR_PANE_ID:
+      # its relay then reports the agent's state to herdr.
+      herdr pane run "$pane" "factory $slug $issue" >/dev/null
+      echo "started $task in herdr, workspace $task"
+    else
+      tmux new-session -d -s "$session" -x 200 -y 50 \
+        "$(command -v factory) $slug $issue; echo '[factory exited]'; read -r _"
+      echo "started $task in tmux session $session (no herdr server running)"
+    fi
     sleep 10
-    echo "session $session"
-    screen "$session"
+    screen
     ;;
   list)
-    # Two separate things: the tasks (a clone, maybe a container), and the tmux
-    # sessions, where a task started from here or from the phone runs. A
-    # session that is not named after a task is the user's own.
     echo "tasks (name, container, branch):"
     tasks=$(factory list)
     echo "${tasks:-  none}"
-    echo "tmux sessions:"
+    if herdr_up; then
+      echo "herdr workspaces (label, agent state):"
+      herdr workspace list | jq -r '.result.workspaces[] | "  \(.label)  \(.agent_status)"'
+    fi
+    echo "tmux sessions (not a task's name: the user's own):"
     tmux ls -F '  #{session_name}' 2>/dev/null || echo "  none"
     ;;
   screen)
     task_arg
-    tmux has-session -t "=$session" 2>/dev/null || die "no session for $task"
-    screen "$session"
+    screen
     ;;
   clean)
     task_arg
+    ws=$(workspace_of "$task")
+    [ -z "$ws" ] || herdr workspace close "$ws" >/dev/null
     tmux kill-session -t "=$session" 2>/dev/null || true
     factory clean "$task"
     ;;
