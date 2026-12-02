@@ -7,7 +7,7 @@ One flake, two personal machines and one homelab VM:
 - `nixosConfigurations."laptop"` for NixOS: Hyprland + Waybar + Fuzzel,
   greetd/tuigreet login, PipeWire, NetworkManager.
 - `nixosConfigurations."factory"`, the agent factory (homelab VM 270):
-  headless, rootless Podman for the `agents` and `lifeos` users, herdr and the
+  headless, rootless Podman for the `agents` and `hermes` users, herdr and the
   devcontainer CLI. No home-manager: it is not a workstation. Installed with
   `nixos-anywhere --flake ~/dotfiles/nix#factory --build-on remote
   root@10.10.70.10`; rebuilt with `nix run nixpkgs#nixos-rebuild -- switch

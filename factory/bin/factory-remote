@@ -1,0 +1,72 @@
+# factory-remote: the forced command of Hermes's key on the `agents` account
+# (nix/nixos/factory.nix). Hermes reaches the coding agents through this and
+# nothing else: no shell, no --force, no --sans-permissions. A task it starts
+# runs detached in tmux, like one started from the phone, so `tmux attach -t
+# <session>` on the factory picks it up.
+#
+#   start <owner/repo> <issue>   factory <owner/repo> <issue>, in a tmux session
+#   list                         factory list, and the tmux sessions
+#   screen <task>                the last lines on that task's screen
+#   clean <task>                 end its session, then factory clean <task>
+
+die() { echo "factory-remote: $*" >&2; exit 1; }
+
+# The command arrives as one string; it is split on blanks and never evaluated.
+read -r -a args <<<"${SSH_ORIGINAL_COMMAND:-}"
+
+# tmux would turn the dots of a repository name into underscores anyway.
+session_of() { echo "${1//./_}"; }
+
+task_arg() {
+  [ "${#args[@]}" -eq 2 ] || die "usage: ${args[0]} <task>"
+  [[ ${args[1]} =~ ^[A-Za-z0-9_.-]+$ ]] || die "a task is named owner-repo-issue"
+  task=${args[1]}
+  session=$(session_of "$task")
+}
+
+screen() {
+  tmux capture-pane -p -J -t "=$1" -S -80 | sed '/^[[:space:]]*$/d' | tail -n 40
+}
+
+case "${args[0]:-}" in
+  start)
+    [ "${#args[@]}" -eq 3 ] || die "usage: start <owner/repo> <issue>"
+    slug=${args[1]} issue=${args[2]}
+    [[ $slug =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "repository must be owner/repo"
+    [[ $issue =~ ^[0-9]+$ ]] || die "issue must be a number"
+    session=$(session_of "${slug%/*}-${slug#*/}-$issue")
+    if tmux has-session -t "=$session" 2>/dev/null; then
+      die "$session is already running"
+    fi
+    # The launcher's own checks (PAT, open issue, triage label) run first and
+    # end the session's command on refusal; the session stays to show why.
+    tmux new-session -d -s "$session" -x 200 -y 50 \
+      "$(command -v factory) $slug $issue; echo '[factory exited]'; read -r _"
+    sleep 10
+    echo "session $session"
+    screen "$session"
+    ;;
+  list)
+    # Two separate things: the tasks (a clone, maybe a container), and the tmux
+    # sessions, where a task started from here or from the phone runs. A
+    # session that is not named after a task is the user's own.
+    echo "tasks (name, container, branch):"
+    tasks=$(factory list)
+    echo "${tasks:-  none}"
+    echo "tmux sessions:"
+    tmux ls -F '  #{session_name}' 2>/dev/null || echo "  none"
+    ;;
+  screen)
+    task_arg
+    tmux has-session -t "=$session" 2>/dev/null || die "no session for $task"
+    screen "$session"
+    ;;
+  clean)
+    task_arg
+    tmux kill-session -t "=$session" 2>/dev/null || true
+    factory clean "$task"
+    ;;
+  *)
+    die "allowed: start <owner/repo> <issue> | list | screen <task> | clean <task>"
+    ;;
+esac

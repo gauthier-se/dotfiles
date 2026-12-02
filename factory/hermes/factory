@@ -1,0 +1,14 @@
+#!/bin/sh
+# factory: Hermes's way to the coding agents. Every call is one SSH command to
+# the `agents` account on the host, where a forced command (factory-remote in
+# nix/nixos/factory.nix) decides what runs; nothing else is reachable with
+# this key.
+#
+#   factory start <owner/repo> <issue>
+#   factory list
+#   factory screen <task>
+#   factory clean <task>
+mkdir -p "$HOME/.ssh"
+exec ssh -i /run/factory/ssh-key -o BatchMode=yes -o IdentitiesOnly=yes \
+  -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+  agents@host.containers.internal "$@"

@@ -1,0 +1,29 @@
+# Applied with `hermes config set` at every start (03-factory): one key and its
+# value per line. Anything not listed keeps Hermes's own default.
+
+# The model: Claude through the official CLI, on the Pro subscription. Haiku
+# spares the quota the coding agents share; `/model sonnet` for one session.
+model.provider claude-subscription-directsdk-experimental
+model.default haiku
+# The plugin's extra-usage check needs a full `claude auth login`; with the
+# setup-token it cannot tell, and `stop` would refuse every turn. `notify`
+# sends anyway: nothing is billed as long as usage credits stay off on the
+# Claude account (Settings > Usage).
+plugins.entries.claude-subscription-directsdk-experimental.settings.extra_usage notify
+plugins.entries.claude-subscription-directsdk-experimental.settings.max_concurrent 2
+# Hermes's own Anthropic provider never borrows the Claude Code login.
+auth.adopt_external_logins false
+
+# Strangers get no answer at all, not even a pairing code.
+unauthorized_dm_behavior ignore
+# A dangerous command waits for a yes in Telegram, never for another model.
+approvals.mode manual
+# Only what it needs: the terminal (for `factory`), files, cron, memory.
+agent.disabled_toolsets ["browser","code_execution","computer_use","delegation","image_gen","video_gen","x_search","desktop_ui","kanban","tts"]
+terminal.cwd /opt/data/workspace
+# No skill pruning or rewriting behind the user's back.
+curator.enabled false
+skills.guard_agent_created true
+
+# The image is pinned: updating is a rebuild, not a banner.
+updates.check false

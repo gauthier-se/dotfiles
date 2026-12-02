@@ -1,0 +1,29 @@
+# Hermes Agent on the agent factory (ADR-0019 in the private docs): one
+# long-lived container for the `hermes` user, reached from Telegram only. It
+# starts and follows the coding agents through `factory`, one SSH command that
+# the `agents` account restricts to start, list, screen and clean. It holds no
+# lab credential and reaches nothing in the lab.
+#
+# Built by `hermes` from the copy NixOS puts in /etc/factory/hermes; the user
+# service runs it. Its state (config, sessions, memory, cron jobs, the plugin)
+# lives in the hermes-data volume, so a rebuild keeps it.
+FROM docker.io/nousresearch/hermes-agent:v0.23.6
+
+# Claude Code, which the Claude Subscription DirectSDK plugin runs for every
+# turn: that is how Hermes uses the Pro subscription. Pinned like the task
+# image's, and no auto-update: a new version is a rebuild. Installed for root,
+# then moved out of root's home, because the runtime user's HOME is the volume.
+ARG CLAUDE_CODE_VERSION=2.1.327
+ENV DISABLE_AUTOUPDATER=1 \
+    CLAUDE_SUBSCRIPTION_DIRECTSDK_COMMAND=/usr/local/bin/claude
+RUN curl -fsSL https://claude.ai/install.sh | HOME=/root bash -s "$CLAUDE_CODE_VERSION" \
+ && install -m 0755 "$(readlink -f /root/.local/bin/claude)" /usr/local/bin/claude \
+ && rm -rf /root/.local/bin/claude /root/.local/share/claude \
+ && claude --version
+
+COPY factory /usr/local/bin/factory
+COPY 03-factory /etc/cont-init.d/03-factory
+COPY SOUL.md settings /etc/factory-hermes/
+RUN chmod 0755 /usr/local/bin/factory /etc/cont-init.d/03-factory
+
+CMD ["gateway", "run"]

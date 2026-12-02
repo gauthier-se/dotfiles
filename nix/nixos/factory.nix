@@ -7,8 +7,10 @@
 #
 # Nothing runs Claude on this host. Two unprivileged users each run their own
 # rootless Podman: `agents` (per-task dev containers, driven by herdr from the
-# Mac) and `lifeos` (one long-lived container). Neither sees the other's
-# containers, and there is no docker group to make either of them root.
+# Mac) and `hermes` (Hermes Agent, one long-lived container, reached from
+# Telegram). Neither sees the other's containers, and there is no docker group
+# to make either of them root. Hermes reaches the agents through one SSH key,
+# forced to factory-remote.
 let
   # The Mac. No account has a password, so these keys are the only way in.
   authorizedKeys = [
@@ -18,6 +20,12 @@ let
   # The phone (Termius), to launch tasks away from the Mac. `agents` only: it
   # reaches the task secrets, never root or the admin account.
   phoneKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFj2+d3Gu3X+coxzkM/x693A3liH3F+8DZCza+78WJhr termius";
+
+  # Hermes, from its container, on `agents` too, but forced to factory-remote:
+  # start, list, screen and clean a task, nothing else, and `restrict` takes
+  # away the pty and every forwarding. Its private half is in
+  # ~hermes/.config/hermes/secrets.
+  hermesKey = ''restrict,command="${factoryRemote}/bin/factory-remote" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEQHTOX8QXneJxJzMOBMwhJ1q3zXSDHb4+DHIpeds/XJ hermes@factory'';
 
   # linger keeps the user's systemd instance, and with it the containers, alive
   # when no session is open: rootless Podman stops them otherwise.
@@ -37,11 +45,11 @@ let
     text = builtins.readFile ../../factory/bin/factory;
   };
 
-  # `lifeos`, for the `lifeos` user: Claude in the LifeOS container.
-  lifeosCommand = pkgs.writeShellApplication {
-    name = "lifeos";
-    runtimeInputs = with pkgs; [ podman systemd ];
-    text = builtins.readFile ../../factory/lifeos/lifeos;
+  # What Hermes's key runs on `agents`; started tasks go to detached tmux.
+  factoryRemote = pkgs.writeShellApplication {
+    name = "factory-remote";
+    runtimeInputs = with pkgs; [ coreutils gnused tmux factoryLauncher ];
+    text = builtins.readFile ../../factory/bin/factory-remote;
   };
 in
 {
@@ -103,8 +111,8 @@ in
     shell = pkgs.zsh;
     openssh.authorizedKeys.keys = authorizedKeys;
   };
-  users.users.agents = containerUser "Coding agents, one dev container per task" [ phoneKey ];
-  users.users.lifeos = containerUser "LifeOS, one long-lived container" [ ];
+  users.users.agents = containerUser "Coding agents, one dev container per task" [ phoneKey hermesKey ];
+  users.users.hermes = containerUser "Hermes Agent, one long-lived container, Telegram" [ ];
 
   programs.zsh.enable = true;
 
@@ -130,35 +138,33 @@ in
     cp ${../../configs/claude/CLAUDE.md} $out/CLAUDE.md
   '';
   environment.etc."factory/devcontainer.json".source = ../../factory/devcontainer.json;
-  environment.etc."factory/lifeos".source = pkgs.runCommand "lifeos-image-context" { } ''
-    mkdir -p $out
-    cp ${../../factory/lifeos/Containerfile} $out/Containerfile
-    cp ${../../factory/lifeos/lifeos-claude} $out/lifeos-claude
-    cp ${../../factory/lifeos/lifeos-launch} $out/lifeos-launch
-    cp ${../../factory/lifeos/lifeos-pulse} $out/lifeos-pulse
-    cp ${../../configs/claude/CLAUDE.md} $out/CLAUDE.md
-  '';
+  environment.etc."factory/hermes".source = ../../factory/hermes;
 
-  # LifeOS's container, kept up by a user service of the `lifeos` user only
-  # (linger starts it at boot). Its home is the `lifeos-home` volume; its token
-  # comes read-only from ~lifeos/.config/lifeos/secrets; the dashboard port is
-  # published on the host's loopback only, reached through an SSH tunnel.
-  systemd.user.services.lifeos = {
-    description = "LifeOS container";
-    unitConfig.ConditionUser = "lifeos";
+  # Hermes's container, kept up by a user service of the `hermes` user only
+  # (linger starts it at boot). Its state is the `hermes-data` volume; its
+  # secrets come read-only from ~hermes/.config/hermes/secrets, and it does not
+  # start before the Telegram bot token is there. No port is published: the
+  # gateway polls Telegram. Its output reaches the journal through the attached
+  # podman, under this unit; the journald driver logged every line a second
+  # time, and passthrough files it under the container's scope instead.
+  systemd.user.services.hermes = {
+    description = "Hermes Agent container";
+    unitConfig = {
+      ConditionUser = "hermes";
+      ConditionPathExists = "%h/.config/hermes/secrets/telegram-bot-token";
+    };
     wantedBy = [ "default.target" ];
     after = [ "network-online.target" ];
     path = [ pkgs.podman "/run/wrappers" ];
     serviceConfig = {
       Restart = "on-failure";
       RestartSec = 30;
-      ExecStartPre = "${pkgs.bash}/bin/bash -c 'podman image exists localhost/lifeos:latest || podman build -t localhost/lifeos:latest /etc/factory/lifeos'";
-      ExecStart = "${pkgs.podman}/bin/podman run --rm --replace --name lifeos --userns=keep-id:uid=1000,gid=1000 -v lifeos-home:/home/vscode -v %h/.config/lifeos/secrets:/run/secrets/lifeos:ro -p 127.0.0.1:31337:31337 localhost/lifeos:latest";
-      ExecStop = "${pkgs.podman}/bin/podman stop -t 10 lifeos";
+      ExecStartPre = "${pkgs.bash}/bin/bash -c 'podman image exists localhost/hermes:latest || podman build -t localhost/hermes:latest /etc/factory/hermes'";
+      ExecStart = "${pkgs.podman}/bin/podman run --rm --replace --name hermes --log-driver=none -v hermes-data:/opt/data -v %h/.config/hermes/secrets:/run/secrets/hermes:ro localhost/hermes:latest";
+      ExecStop = "${pkgs.podman}/bin/podman stop -t 30 hermes";
       TimeoutStartSec = 900;
     };
   };
-
 
   nix.settings.trusted-users = [ "root" user ]; # the box builds its own closures
 
@@ -178,6 +184,5 @@ in
     herdr # the Mac's herdr drives panes here over SSH
     devcontainer # @devcontainers/cli, run against rootless Podman
     factoryLauncher
-    lifeosCommand
   ];
 }

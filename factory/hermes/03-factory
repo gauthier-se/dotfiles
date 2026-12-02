@@ -1,0 +1,36 @@
+#!/bin/sh
+# Runs as the container's root (the host's `hermes` user) after the image's own
+# setup and before the gateway starts. It hands the secrets to the gateway
+# without writing them in the volume or in the container's configuration, and
+# applies this deployment's settings again, so a change made from the chat
+# never outlives a restart.
+set -eu
+
+secrets=/run/secrets/hermes
+envdir=/run/s6/container_environment
+
+put() {
+  if [ -r "$secrets/$2" ]; then tr -d '\n' <"$secrets/$2" >"$envdir/$1"; fi
+}
+put TELEGRAM_BOT_TOKEN telegram-bot-token
+put TELEGRAM_ALLOWED_USERS telegram-user-id
+put TELEGRAM_HOME_CHANNEL telegram-user-id
+put CLAUDE_CODE_OAUTH_TOKEN claude-oauth-token
+
+mkdir -p /run/factory
+install -o hermes -g hermes -m 600 "$secrets/factory-ssh-key" /run/factory/ssh-key
+
+as_hermes() { s6-setuidgid hermes env HOME=/opt/data HERMES_HOME=/opt/data "$@"; }
+
+install -o hermes -g hermes -m 644 /etc/factory-hermes/SOUL.md /opt/data/SOUL.md
+as_hermes mkdir -p /opt/data/workspace
+
+# Pinned by the plugin catalog; `hermes plugins update` moves it on.
+if [ ! -d /opt/data/plugins/claude-subscription-directsdk-experimental ]; then
+  as_hermes hermes plugins install claude-subscription-directsdk
+fi
+
+grep -v '^#' /etc/factory-hermes/settings | while read -r key value; do
+  [ -n "$key" ] || continue
+  as_hermes hermes config set "$key" "$value" >/dev/null
+done

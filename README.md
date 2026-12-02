@@ -70,5 +70,5 @@ See [`nix/README.md`](nix/README.md) for day-to-day usage and per-project devshe
 nix/        flake.nix, darwin/ (macOS system), nixos/ (laptop system),
             home/ (user: common + per-OS), templates/ (devshells)
 configs/    dotfiles, symlinked into $HOME by home-manager (editable without rebuild)
-factory/    the agent factory: task image, LifeOS image, launcher, dev container template
+factory/    the agent factory: task image, launcher, dev container template, Hermes
 ```
