@@ -25,7 +25,8 @@ task_arg() {
 }
 
 screen() {
-  tmux capture-pane -p -J -t "=$1" -S -80 | sed '/^[[:space:]]*$/d' | tail -n 40
+  # A pane target needs the trailing colon: "=name" alone is not a session.
+  tmux capture-pane -p -J -t "=$1:" -S -80 | sed '/^[[:space:]]*$/d' | tail -n 40
 }
 
 case "${args[0]:-}" in
