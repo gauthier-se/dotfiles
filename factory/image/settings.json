@@ -4,6 +4,7 @@
     "pr": "",
     "sessionUrl": false
   },
+  "model": "opus",
   "outputStyle": "Concise",
   "hooks": {
     "SessionStart": [
